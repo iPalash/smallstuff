@@ -1,6 +1,6 @@
 # GitHub PR Focus Privacy Policy
 
-Effective date: August 6, 2026
+Effective date: August 8, 2026
 
 GitHub PR Focus helps users review GitHub pull requests by classifying the files
 and changed lines visible on a pull-request diff page.
@@ -12,9 +12,9 @@ identify filenames, changed lines, and source-code comments. This processing is
 necessary to calculate category totals and hide categories the user has not
 selected.
 
-The extension stores only the names of the user's selected focus categories in
-Chrome Sync. It does not store pull-request content, filenames, source code,
-comments, URLs, repository names, or line counts.
+The extension stores only the user's selected focus categories and custom
+file-category glob rules in Chrome Sync. It does not store pull-request content,
+filenames, source code, comments, URLs, repository names, or line counts.
 
 ## Data collection and sharing
 
@@ -29,8 +29,9 @@ account settings.
 ## Retention and deletion
 
 Pull-request content is processed only in the current page and is not retained
-by the extension. Users can remove the saved category preference by clearing the
-extension's site data or uninstalling the extension.
+by the extension. Users can restore the default glob rules from the options
+page. They can remove all saved preferences by clearing the extension's site
+data or uninstalling the extension.
 
 ## Changes
 

@@ -25,10 +25,13 @@ Key features:
 - Multi-select focus filters directly in the pull-request header
 - Separate additions and deletions for every category
 - Source-code comments counted independently from executable code
-- JSON, JSONC, YAML, and YML grouped as Config
-- SQL files grouped as Migrations
-- Snapshots, fixtures, golden files, cassettes, recordings, and testdata grouped
-  as Artifacts
+- Markdown, docs, lockfiles, generated output, snapshots, fixtures, and media
+  grouped as Artifacts by default
+- Common structured formats, environment files, and infrastructure grouped as
+  Config by default
+- SQL files and migration directories grouped as Migrations by default
+- Editable glob rules with deterministic category precedence and one-click
+  default restoration
 - GitHub's native whitespace-only change filter enabled by default
 - Preferences saved with Chrome Sync
 - No analytics, external requests, or collection of pull-request content
@@ -51,9 +54,10 @@ and lines into selectable categories.
 
 ## Permission justification
 
-`storage` saves only the user's selected focus categories through Chrome Sync so
-the same review preference can persist across GitHub pull-request pages. It does
-not store pull-request filenames, source code, comments, URLs, or line counts.
+`storage` saves the user's selected focus categories and file-category glob
+rules through Chrome Sync so review preferences persist across GitHub
+pull-request pages. It does not store pull-request filenames, source code,
+comments, URLs, repository names, or line counts.
 
 ## Privacy practices
 
@@ -80,9 +84,11 @@ user-facing diff filtering feature described in this listing.
    the line total.
 4. Select multiple chips to compose a view; click a selected chip to remove it.
 5. Verify excluded files are hidden from both the diff and left file tree.
+6. Click the extension toolbar icon, edit a category glob, save it, and verify
+   the open pull request updates without a reload.
 
 No account beyond normal GitHub access is required. A pull request containing a
-mix of source, test, JSON/YAML, SQL, and fixture files demonstrates all
+mix of source, test, Markdown, JSON/YAML, SQL, and fixture files demonstrates all
 categories.
 
 ## Distribution

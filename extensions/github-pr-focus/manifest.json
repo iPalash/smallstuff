@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GitHub PR Focus",
-  "version": "0.7.1",
+  "version": "0.8.2",
   "description": "Focus GitHub pull request diffs with category filters and split line counts.",
   "icons": {
     "16": "assets/icons/icon16.png",
@@ -10,6 +10,16 @@
     "128": "assets/icons/icon128.png"
   },
   "permissions": ["storage"],
+  "action": {
+    "default_title": "Configure GitHub PR Focus"
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "options_ui": {
+    "page": "src/options.html",
+    "open_in_tab": true
+  },
   "content_scripts": [
     {
       "matches": ["https://github.com/*/*/pull/*"],

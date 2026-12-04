@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub PR Focus — Category rules</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="settings-shell">
+      <header class="settings-hero">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span>
+        </div>
+        <div>
+          <p class="eyebrow">GitHub PR Focus</p>
+          <h1>Decide what deserves your attention.</h1>
+          <p class="intro">
+            Map changed files into review categories with one glob per line.
+            Unmatched files remain Code; source comments are detected separately.
+          </p>
+        </div>
+      </header>
+
+      <aside class="precedence-note" aria-label="Category precedence">
+        <span>First match wins</span>
+        <ol>
+          <li>Artifacts</li>
+          <li>Tests</li>
+          <li>Config</li>
+          <li>Migrations</li>
+          <li>Code</li>
+        </ol>
+      </aside>
+
+      <form id="category-rules">
+        <section class="rule-grid">
+          <article class="rule-card rule-card--artifacts">
+            <div class="rule-heading">
+              <div>
+                <p class="rule-index">01</p>
+                <h2>Artifacts</h2>
+              </div>
+              <output data-count-for="artifacts"></output>
+            </div>
+            <p>Docs, lockfiles, fixtures, generated output, and media.</p>
+            <label for="artifacts-patterns">Artifact globs</label>
+            <textarea id="artifacts-patterns" data-category="artifacts" spellcheck="false"></textarea>
+          </article>
+
+          <article class="rule-card rule-card--tests">
+            <div class="rule-heading">
+              <div>
+                <p class="rule-index">02</p>
+                <h2>Tests</h2>
+              </div>
+              <output data-count-for="tests"></output>
+            </div>
+            <p>Test directories, filename conventions, runners, and specs.</p>
+            <label for="tests-patterns">Test globs</label>
+            <textarea id="tests-patterns" data-category="tests" spellcheck="false"></textarea>
+          </article>
+
+          <article class="rule-card rule-card--config">
+            <div class="rule-heading">
+              <div>
+                <p class="rule-index">03</p>
+                <h2>Config</h2>
+              </div>
+              <output data-count-for="config"></output>
+            </div>
+            <p>Structured config, environment files, build, and infrastructure.</p>
+            <label for="config-patterns">Config globs</label>
+            <textarea id="config-patterns" data-category="config" spellcheck="false"></textarea>
+          </article>
+
+          <article class="rule-card rule-card--migrations">
+            <div class="rule-heading">
+              <div>
+                <p class="rule-index">04</p>
+                <h2>Migrations</h2>
+              </div>
+              <output data-count-for="migrations"></output>
+            </div>
+            <p>SQL files and conventional database migration directories.</p>
+            <label for="migrations-patterns">Migration globs</label>
+            <textarea id="migrations-patterns" data-category="migrations" spellcheck="false"></textarea>
+          </article>
+        </section>
+
+        <footer class="action-bar">
+          <div>
+            <p class="hint"><code>**</code> crosses folders · <code>*</code> stays within one folder · <code>{a,b}</code> matches either</p>
+            <p id="status" role="status" aria-live="polite"></p>
+          </div>
+          <div class="actions">
+            <button class="secondary" id="restore-defaults" type="button">Restore defaults</button>
+            <button class="primary" type="submit">Save rules</button>
+          </div>
+        </footer>
+      </form>
+    </main>
+
+    <script src="filters.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>
