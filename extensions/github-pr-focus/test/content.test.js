@@ -314,9 +314,14 @@ test("supports the current changes route and progressive diff containers", () =>
   assert.equal(configWrapper.classList.contains("ghprf-hidden-category"), false);
   assert.equal(testWrapper.classList.contains("ghprf-hidden-category"), true);
   assert.equal(migrationWrapper.classList.contains("ghprf-hidden-category"), true);
-  assert.deepEqual(persistedSettings.at(-1), {
-    githubPrFocusSettings: { focusCategories: ["code", "config"] },
-  });
+  assert.deepEqual(
+    persistedSettings.at(-1).githubPrFocusSettings.focusCategories,
+    ["code", "config"],
+  );
+  assert.equal(
+    persistedSettings.at(-1).githubPrFocusSettings.categoryPatterns.artifacts[0],
+    "**/*.md",
+  );
 
   codeStat.click();
   assert.equal(codeStat.getAttribute("aria-pressed"), "false");
@@ -347,9 +352,10 @@ test("supports the current changes route and progressive diff containers", () =>
   assert.equal(configWrapper.classList.contains("ghprf-hidden-category"), false);
   assert.equal(sourceTreeItem.classList.contains("ghprf-hidden-tree-item"), false);
   assert.equal(artifactTreeItem.classList.contains("ghprf-hidden-tree-item"), false);
-  assert.deepEqual(persistedSettings.at(-1), {
-    githubPrFocusSettings: { focusCategories: [] },
-  });
+  assert.deepEqual(
+    persistedSettings.at(-1).githubPrFocusSettings.focusCategories,
+    [],
+  );
 
   dom.window.dispatchEvent(new dom.window.Event("pagehide"));
   dom.window.close();
@@ -506,6 +512,72 @@ test("enables hidden whitespace by default without dropping URL state", () => {
   );
 
   dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+  dom.window.close();
+});
+
+test("applies saved category-rule changes to an open pull request", async () => {
+  const dom = new JSDOM(
+    `<!doctype html><html><body><main>
+      <div><span class="sr-only">Lines changed: 5 additions & 0 deletions</span></div>
+      <div class="js-file" data-path="README.md">
+        <span class="sr-only">Lines changed: 5 additions & 0 deletions</span>
+      </div>
+    </main></body></html>`,
+    {
+      pretendToBeVisual: true,
+      runScripts: "outside-only",
+      url: "https://github.com/acme/project/pull/42/files?w=1",
+    },
+  );
+
+  let storageListener;
+  let removedListener;
+  dom.window.chrome = {
+    storage: {
+      onChanged: {
+        addListener: (listener) => {
+          storageListener = listener;
+        },
+        removeListener: (listener) => {
+          removedListener = listener;
+        },
+      },
+      sync: {
+        get: (_defaults, callback) =>
+          callback({
+            githubPrFocusSettings: { focusCategories: ["config"] },
+          }),
+        set: () => {},
+      },
+    },
+  };
+
+  vm.runInContext(source("filters.js"), dom.getInternalVMContext());
+  vm.runInContext(source("content.js"), dom.getInternalVMContext());
+  const markdown = dom.window.document.querySelector("[data-path='README.md']");
+  assert.equal(markdown.classList.contains("ghprf-hidden-category"), true);
+
+  storageListener(
+    {
+      githubPrFocusSettings: {
+        newValue: {
+          focusCategories: ["config"],
+          categoryPatterns: {
+            artifacts: [],
+            tests: [],
+            config: ["**/*.md"],
+            migrations: [],
+          },
+        },
+      },
+    },
+    "sync",
+  );
+  await nextFrame(dom.window);
+  assert.equal(markdown.classList.contains("ghprf-hidden-category"), false);
+
+  dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+  assert.equal(removedListener, storageListener);
   dom.window.close();
 });
 

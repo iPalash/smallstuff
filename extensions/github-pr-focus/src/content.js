@@ -7,6 +7,7 @@
   const STORAGE_KEY = "githubPrFocusSettings";
   const DEFAULT_SETTINGS = Object.freeze({
     focusCategories: [],
+    categoryPatterns: filters.DEFAULT_CATEGORY_PATTERNS,
   });
   const FOCUS_CATEGORY_ORDER = [
     "code",
@@ -31,7 +32,10 @@
   const SOURCE_DIRECTIVE_PATTERN = /^(?:\/\/\s*(?:go:|nolint\b|lint:|line\b|eslint\b|@ts-)|#\s*(?:noqa\b|type:|pragma:|pylint:|ruff:|fmt:|nosec\b|shellcheck\b)|\/\*\s*(?:eslint|prettier)|<!--\s*(?:eslint|prettier|svelte|vue))/i;
 
   const state = {
-    settings: { ...DEFAULT_SETTINGS },
+    settings: {
+      focusCategories: [],
+      categoryPatterns: filters.sanitizeCategoryPatterns(),
+    },
     scheduled: false,
   };
 
@@ -86,6 +90,11 @@
   function deactivate() {
     observer.disconnect();
     try {
+      chrome.storage?.onChanged?.removeListener?.(handleStorageChange);
+    } catch (_error) {
+      // The storage event is unavailable after extension invalidation.
+    }
+    try {
       removeFilters();
     } catch (_error) {
       // Cleanup is best-effort once Chrome has invalidated the isolated world.
@@ -135,7 +144,10 @@
   }
 
   function getFileCategory(file) {
-    return filters.getFileCategory(readFilePath(file));
+    return filters.getFileCategory(
+      readFilePath(file),
+      state.settings.categoryPatterns,
+    );
   }
 
   function isFileCategoryVisible(category, view) {
@@ -227,21 +239,20 @@
     };
   }
 
+  const CHANGED_CELL_SELECTOR = [
+    "code[data-diff-type='addition']", "code[data-diff-type='deletion']",
+    "code.diff-text.addition", "code.diff-text.deletion",
+    "td.blob-code-addition .blob-code-inner", "td.blob-code-deletion .blob-code-inner",
+  ].join(",");
+
   function getChangedLineCells(file) {
-    return [
-      ...file.querySelectorAll(
-        "code[data-diff-type='addition'], code[data-diff-type='deletion'], " +
-          "code.diff-text.addition, code.diff-text.deletion, " +
-          "td.blob-code-addition .blob-code-inner, " +
-          "td.blob-code-deletion .blob-code-inner",
-      ),
-    ];
+    return file.querySelectorAll(CHANGED_CELL_SELECTOR);
   }
 
   function getChangedRows(file) {
     return [
       ...new Set(
-        getChangedLineCells(file)
+        [...getChangedLineCells(file)]
           .map((cell) => cell.closest("tr"))
           .filter(Boolean),
       ),
@@ -321,7 +332,12 @@
 
       breakdown.code.additions += fileStats.additions;
       breakdown.code.deletions += fileStats.deletions;
-      for (const cell of getChangedLineCells(file)) {
+      const commentCells = new Set();
+      for (const token of file.querySelectorAll(".pl-c")) {
+        const cell = token.closest(CHANGED_CELL_SELECTOR);
+        if (cell) commentCells.add(cell);
+      }
+      for (const cell of commentCells) {
         if (!isCommentOnlyCell(cell)) continue;
         const type = getLineChangeType(cell);
         if (type) breakdown.comments[type] += 1;
@@ -515,6 +531,7 @@
     for (const item of fileItems) {
       const category = filters.getFileCategory(
         item.querySelector(":scope > [data-filterable-item-text]")?.textContent.trim() || item.id,
+        state.settings.categoryPatterns,
       );
       setClass(
         item,
@@ -551,6 +568,13 @@
       );
     }
 
+    if (!view.hasFocus) {
+      for (const node of document.querySelectorAll(".ghprf-hidden-category, .ghprf-hidden-tree-item")) {
+        node.classList.remove("ghprf-hidden-category", "ghprf-hidden-tree-item");
+      }
+      return;
+    }
+
     for (const file of getFileDiffs()) {
       const fileCategory = getFileCategory(file);
       const hideTarget = getFileHideTarget(file);
@@ -560,9 +584,10 @@
         !isFileCategoryVisible(fileCategory, view),
       );
 
-      const commentRows = new Set(
-        fileCategory === "source" ? getCodeCommentRows(file) : [],
-      );
+      // File visibility already handles whole categories. Only split source
+      // rows when exactly one of Code and Comments is selected.
+      if (fileCategory !== "source" || view.hideCode === view.hideCodeComments) continue;
+      const commentRows = new Set(getCodeCommentRows(file));
       for (const row of commentRows) {
         setClass(
           row,
@@ -570,6 +595,7 @@
           view.hideCodeComments,
         );
       }
+      if (!view.hideCode) continue;
       for (const row of getChangedRows(file)) {
         setClass(
           row,
@@ -642,22 +668,36 @@
     requestAnimationFrame(refresh);
   }
 
+  function normalizeSettings(savedSettings = {}) {
+    let savedCategories = [];
+    if (Array.isArray(savedSettings.focusCategories)) {
+      savedCategories = savedSettings.focusCategories;
+    } else if (FOCUS_CATEGORIES.has(savedSettings.focusCategory)) {
+      savedCategories = [savedSettings.focusCategory];
+    }
+
+    return {
+      focusCategories: FOCUS_CATEGORY_ORDER.filter((category) =>
+        savedCategories.includes(category),
+      ),
+      categoryPatterns: filters.sanitizeCategoryPatterns(
+        savedSettings.categoryPatterns,
+      ),
+    };
+  }
+
+  function handleStorageChange(changes, areaName) {
+    if (areaName !== "sync" || !changes[STORAGE_KEY]) return;
+    state.settings = normalizeSettings(changes[STORAGE_KEY].newValue);
+    scheduleRefresh();
+  }
+
   function loadSettings() {
     if (!hasValidExtensionContext()) return;
     try {
       chrome.storage.sync.get({ [STORAGE_KEY]: DEFAULT_SETTINGS }, (stored) => {
         const savedSettings = stored[STORAGE_KEY] || {};
-        let savedCategories = [];
-        if (Array.isArray(savedSettings.focusCategories)) {
-          savedCategories = savedSettings.focusCategories;
-        } else if (FOCUS_CATEGORIES.has(savedSettings.focusCategory)) {
-          savedCategories = [savedSettings.focusCategory];
-        }
-        state.settings = {
-          focusCategories: FOCUS_CATEGORY_ORDER.filter((category) =>
-            savedCategories.includes(category),
-          ),
-        };
+        state.settings = normalizeSettings(savedSettings);
         refresh();
         observer.observe(document.documentElement, {
           childList: true,
@@ -672,6 +712,7 @@
   document.addEventListener("turbo:load", scheduleRefresh);
   document.addEventListener("pjax:end", scheduleRefresh);
   window.addEventListener("popstate", scheduleRefresh);
-  window.addEventListener("pagehide", () => observer.disconnect());
+  window.addEventListener("pagehide", deactivate);
+  chrome.storage?.onChanged?.addListener?.(handleStorageChange);
   loadSettings();
 })();
