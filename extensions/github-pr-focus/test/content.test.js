@@ -186,8 +186,8 @@ test("supports the current changes route and progressive diff containers", () =>
             <tr id="current-mixed-line" class="diff-line-row"><td role="gridcell">
               <code class="diff-text addition">+ run()<span class="pl-c"> // trailing</span></code>
             </td></tr>
-            <tr id="current-deleted-comment" class="diff-line-row"><td role="gridcell">
-              <code class="diff-text deletion">- <span class="pl-c">// Removed comment</span></code>
+            <tr id="current-deleted-comment" class="diff-line-row"><td role="gridcell" data-diff-cell="text">
+              <code data-diff-type="deletion"><span data-diff-text-marker>-</span><span class="pl-c">// Removed comment</span></code>
             </td></tr>
           </tbody></table>
         </div></div>
@@ -507,4 +507,37 @@ test("enables hidden whitespace by default without dropping URL state", () => {
 
   dom.window.dispatchEvent(new dom.window.Event("pagehide"));
   dom.window.close();
+});
+
+test("classic diffstat, unloaded file totals and hashed tree entries stay in sync", () => {
+  const dom = new JSDOM(`<main>
+    <span id="diffstat"><span>+1,002</span> <span>−4</span></span>
+    <ul role="tree" aria-label="File Tree"><li role="treeitem" id="folder">
+      <ul role="group"><li role="treeitem" id="file-tree-item-diff-abc" data-tree-entry-type="file">
+        <span hidden data-filterable-item-text>tests/foo.py</span><a href="#diff-abc">foo.py</a>
+      </li></ul></li></ul>
+    <div class="js-file"><div class="js-file-header" data-path="tests/foo.py">
+      <span class="sr-only">1,003 changes: 1,000 additions &amp; 3 deletions</span></div></div>
+    <div class="js-file" data-path="app.py"><div class="js-file-header">
+      <span class="sr-only">1 change: 1 addition &amp; 0 deletions</span></div></div>
+  </main>`, { runScripts: "outside-only", pretendToBeVisual: true, url: "https://github.com/acme/demo/pull/42/files?w=1" });
+  try {
+    dom.window.chrome = { storage: { sync: { get: (_, callback) => callback({}), set() {} } } };
+    vm.runInContext(source("filters.js"), dom.getInternalVMContext());
+    vm.runInContext(source("content.js"), dom.getInternalVMContext());
+    const doc = dom.window.document;
+    const group = doc.querySelector("#diffstat + [data-ghprf-line-breakdown]");
+    assert.ok(group);
+    assert.equal(group.querySelector("[data-ghprf-category=tests]").textContent, "Tests+1,000−3");
+    assert.equal(group.querySelector("[data-ghprf-category=other]").textContent, "Other+1−1");
+    const code = group.querySelector("[data-ghprf-category=code]");
+    code.click();
+    assert.ok(doc.querySelector(".js-file").classList.contains("ghprf-hidden-category"));
+    assert.equal(doc.querySelectorAll(".ghprf-hidden-tree-item").length, 2);
+    code.click();
+    assert.equal(doc.querySelectorAll(".ghprf-hidden-tree-item, .ghprf-hidden-category").length, 0);
+  } finally {
+    dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+    dom.window.close();
+  }
 });

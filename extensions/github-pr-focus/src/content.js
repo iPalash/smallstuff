@@ -162,13 +162,8 @@
   }
 
   function getFileDiffs() {
-    const candidates = [...document.querySelectorAll(FILE_SELECTOR)];
-    return candidates.filter(
-      (candidate, index) =>
-        !candidates.some(
-          (other, otherIndex) =>
-            otherIndex !== index && other.contains(candidate),
-        ),
+    return [...document.querySelectorAll(FILE_SELECTOR)].filter(
+      (file) => !file.parentElement?.closest(FILE_SELECTOR),
     );
   }
 
@@ -214,7 +209,7 @@
     );
 
     return [...rows].filter((row) => {
-      const codeCells = [...row.querySelectorAll("code.diff-text, .blob-code-inner")].filter(
+      const codeCells = [...row.querySelectorAll("[data-diff-cell='text'] code, code.diff-text, .blob-code-inner")].filter(
         (cell) => normalizeCodeText(cell.textContent),
       );
       return codeCells.length > 0 && codeCells.every(isCommentOnlyCell);
@@ -223,7 +218,7 @@
 
   function parseLineStats(text) {
     const match = text.match(
-      /Lines changed:\s*([\d,]+) additions?\s*&\s*([\d,]+) deletions?/i,
+      /^(?:Lines changed|[\d,]+ changes?):\s*([\d,]+) additions?\s*&\s*([\d,]+) deletions?/i,
     );
     if (!match) return null;
     return {
@@ -235,7 +230,8 @@
   function getChangedLineCells(file) {
     return [
       ...file.querySelectorAll(
-        "code.diff-text.addition, code.diff-text.deletion, " +
+        "code[data-diff-type='addition'], code[data-diff-type='deletion'], " +
+          "code.diff-text.addition, code.diff-text.deletion, " +
           "td.blob-code-addition .blob-code-inner, " +
           "td.blob-code-deletion .blob-code-inner",
       ),
@@ -254,13 +250,13 @@
 
   function getLineChangeType(cell) {
     if (
-      cell.matches("code.diff-text.deletion") ||
+      cell.matches("code.diff-text.deletion, code[data-diff-type=deletion]") ||
       cell.closest("td.blob-code-deletion")
     ) {
       return "deletions";
     }
     if (
-      cell.matches("code.diff-text.addition") ||
+      cell.matches("code.diff-text.addition, code[data-diff-type=addition]") ||
       cell.closest("td.blob-code-addition")
     ) {
       return "additions";
@@ -269,11 +265,10 @@
   }
 
   function getFileLineStats(file) {
-    const summary = [...file.querySelectorAll(".sr-only")].find((element) =>
-      element.textContent.trim().startsWith("Lines changed:"),
-    );
-    const parsed = summary ? parseLineStats(summary.textContent.trim()) : null;
-    if (parsed) return parsed;
+    for (const summary of file.querySelectorAll(".sr-only")) {
+      const stats = parseLineStats(summary.textContent.trim());
+      if (stats) return stats;
+    }
 
     const fallback = { additions: 0, deletions: 0 };
     for (const cell of getChangedLineCells(file)) {
@@ -284,14 +279,27 @@
   }
 
   function getNativeLineSummaries() {
-    return [...document.querySelectorAll("main .sr-only")].filter(
-      (element) =>
-        element.textContent.trim().startsWith("Lines changed:") &&
-        !element.closest(FILE_SELECTOR),
-    );
+    const summaries = [];
+    for (const element of document.querySelectorAll("main .sr-only")) {
+      if (!element.textContent.trim().startsWith("Lines changed:") || element.closest(FILE_SELECTOR)) continue;
+      const stats = parseLineStats(element.textContent.trim());
+      if (stats) summaries.push({ container: element.parentElement, stats });
+    }
+    const legacy = document.querySelector("#diffstat");
+    const counts = legacy?.textContent.trim().match(/^\+([\d,]+)\s*[−-]([\d,]+)$/);
+    if (counts) {
+      summaries.push({
+        container: legacy,
+        stats: {
+          additions: Number(counts[1].replaceAll(",", "")),
+          deletions: Number(counts[2].replaceAll(",", "")),
+        },
+      });
+    }
+    return summaries;
   }
 
-  function collectLineBreakdown() {
+  function collectLineBreakdown(nativeTotal) {
     const breakdown = {
       artifacts: { additions: 0, deletions: 0 },
       code: { additions: 0, deletions: 0 },
@@ -329,9 +337,6 @@
       breakdown.code.deletions - breakdown.comments.deletions,
     );
 
-    const nativeTotal = getNativeLineSummaries()
-      .map((element) => parseLineStats(element.textContent.trim()))
-      .find(Boolean);
     if (nativeTotal) {
       const knownAdditions =
         breakdown.code.additions +
@@ -415,10 +420,13 @@
   }
 
   function updateLineStat(element, stats, excluded, focused = false) {
-    element.querySelector(".ghprf-line-additions").textContent =
-      `+${stats.additions.toLocaleString()}`;
-    element.querySelector(".ghprf-line-deletions").textContent =
-      `−${stats.deletions.toLocaleString()}`;
+    // Our observer also sees text replacements. Keep an unchanged render idle.
+    const additions = element.querySelector(".ghprf-line-additions");
+    const deletions = element.querySelector(".ghprf-line-deletions");
+    const plus = `+${stats.additions.toLocaleString()}`;
+    const minus = `−${stats.deletions.toLocaleString()}`;
+    if (additions.textContent !== plus) additions.textContent = plus;
+    if (deletions.textContent !== minus) deletions.textContent = minus;
     element.classList.toggle("ghprf-line-stat--excluded", excluded);
     element.hidden = stats.additions === 0 && stats.deletions === 0;
     if (element.matches("button")) {
@@ -437,10 +445,8 @@
     const nativeSummaries = getNativeLineSummaries();
     if (!nativeSummaries.length) return;
 
-    const breakdown = collectLineBreakdown();
-    for (const summary of nativeSummaries) {
-      const nativeContainer = summary.parentElement;
-      if (!nativeContainer) continue;
+    const breakdown = collectLineBreakdown(nativeSummaries[0].stats);
+    for (const { container: nativeContainer } of nativeSummaries) {
       nativeContainer.classList.add("ghprf-native-line-summary");
 
       let element = nativeContainer.nextElementSibling;
@@ -495,6 +501,7 @@
 
   function getTreeFileItems(tree) {
     return [...tree.querySelectorAll("[role='treeitem'][id]")].filter((item) => {
+      if (item.matches("[data-tree-entry-type='file']")) return true;
       const ownContent = item.querySelector(":scope > div");
       return Boolean(ownContent?.querySelector("a[href^='#diff-']"));
     });
@@ -506,7 +513,9 @@
 
     const fileItems = getTreeFileItems(tree);
     for (const item of fileItems) {
-      const category = filters.getFileCategory(item.id);
+      const category = filters.getFileCategory(
+        item.querySelector(":scope > [data-filterable-item-text]")?.textContent.trim() || item.id,
+      );
       setClass(
         item,
         "ghprf-hidden-tree-item",
